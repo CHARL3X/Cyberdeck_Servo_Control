@@ -1,0 +1,32 @@
+[Unit]
+Description=Screen Tilt Control for Cyberdeck
+Documentation=https://github.com/yourusername/cyberdeck-servo-control
+After=multi-user.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=morph
+Group=morph
+WorkingDirectory=/home/morph/01_Code/Cyberdeck_Servo_Control
+
+# Use full path to Python and script
+ExecStart=/usr/bin/python3 /home/morph/01_Code/Cyberdeck_Servo_Control/screen_tilt_control.py
+
+# Restart policy
+Restart=on-failure
+RestartSec=10
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+
+# Environment
+Environment="PYTHONUNBUFFERED=1"
+
+# Security hardening (optional but recommended)
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

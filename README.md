@@ -66,3 +66,60 @@ Edit `config.json` to customize:
 - `screen_tilt_control.py` - Main control script
 - `config.json` - User settings
 - `position_state.json` - Saved position (auto-generated)
+- `screen-tilt.service` - Systemd service file
+- `service_manager.sh` - Service installation/management script
+
+## Running as a System Service
+
+The servo control can run automatically at boot using systemd.
+
+### Install Service
+```bash
+# Install and start the service
+sudo ./service_manager.sh install
+```
+
+This will:
+- Copy the service file to systemd
+- Enable auto-start on boot
+- Start the service immediately
+
+### Manage Service
+```bash
+# Check service status
+./service_manager.sh status
+
+# View real-time logs
+./service_manager.sh logs
+
+# Restart service
+sudo systemctl restart screen-tilt
+
+# Stop service temporarily
+sudo systemctl stop screen-tilt
+```
+
+### Uninstall Service
+```bash
+# Completely remove the service
+sudo ./service_manager.sh uninstall
+```
+
+This will:
+- Stop the service
+- Disable auto-start
+- Remove service files
+- Preserve your config and saved positions
+
+### Troubleshooting
+
+If the service fails to start:
+1. Check I2C is enabled: `sudo raspi-config` → Interface Options → I2C
+2. Verify servo is detected: `i2cdetect -y 1` (should show 40)
+3. Check logs: `sudo journalctl -u screen-tilt -n 50`
+4. Test manually: `python3 screen_tilt_control.py`
+
+Common issues:
+- **Permission denied**: Ensure user 'morph' can access I2C
+- **Import error**: Install required Python libraries
+- **I2C error**: Check wiring and I2C is enabled
