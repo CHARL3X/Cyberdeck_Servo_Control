@@ -13,6 +13,7 @@ from datetime import datetime
 
 from gpiozero import Button
 from adafruit_servokit import ServoKit
+import smbus2
 
 # GPIO Pin Configuration
 ENCODER_CLK = 17
@@ -30,11 +31,15 @@ class ScreenTiltController:
         self.config = self.load_config()
         self.state = self.load_state()
         
-        # Initialize servo
-        self.kit = ServoKit(channels=16)
+        # Initialize servo with automatic detection (direct or via multiplexer)
+        self.kit = self._initialize_servo()
         self.servo_channel = self.config['servo_channel']
-        self.kit.servo[self.servo_channel].actuation_range = 270
-        self.kit.servo[self.servo_channel].set_pulse_width_range(500, 2500)
+        
+        if self.kit:
+            self.kit.servo[self.servo_channel].actuation_range = 270
+            self.kit.servo[self.servo_channel].set_pulse_width_range(500, 2500)
+        else:
+            print("Warning: No servo controller found - running in encoder-only mode")
         
         # Setup GPIO pins with proper pull-ups
         self.clk_pin = Button(ENCODER_CLK, pull_up=True, bounce_time=0.01)
@@ -52,8 +57,9 @@ class ScreenTiltController:
         self.click_count = 0
         self.click_timer = None
         
-        # Set initial position
-        self.kit.servo[self.servo_channel].angle = self.current_angle
+        # Set initial position (if servo is connected)
+        if self.kit:
+            self.kit.servo[self.servo_channel].angle = self.current_angle
         
         # Attach button handler
         self.sw_pin.when_pressed = self._button_pressed
@@ -61,6 +67,57 @@ class ScreenTiltController:
         
         print(f"Screen Tilt Controller initialized")
         print(f"Mode: {self.mode}, Position: {self.current_angle}°")
+    
+    def _initialize_servo(self):
+        """Initialize servo with automatic detection of PCA9685 location"""
+        # First try direct connection
+        try:
+            kit = ServoKit(channels=16, address=0x40)
+            print("PCA9685 found directly at 0x40")
+            return kit
+        except:
+            pass
+        
+        # If not found directly, check multiplexer channels
+        try:
+            bus = smbus2.SMBus(1)
+            mux_address = 0x70
+            
+            # Check if multiplexer exists
+            try:
+                bus.read_byte(mux_address)
+            except:
+                bus.close()
+                return None
+            
+            # Scan each channel for PCA9685
+            for channel in range(8):
+                try:
+                    # Select multiplexer channel
+                    bus.write_byte(mux_address, 1 << channel)
+                    time.sleep(0.01)
+                    
+                    # Try to read from PCA9685
+                    bus.read_byte(0x40)
+                    bus.close()
+                    
+                    # Found it! Now initialize ServoKit on this channel
+                    # Keep the channel selected
+                    bus = smbus2.SMBus(1)
+                    bus.write_byte(mux_address, 1 << channel)
+                    bus.close()
+                    
+                    kit = ServoKit(channels=16, address=0x40)
+                    print(f"PCA9685 found via multiplexer on channel {channel}")
+                    return kit
+                except:
+                    continue
+            
+            bus.close()
+        except Exception as e:
+            print(f"Error during servo detection: {e}")
+        
+        return None
     
     def load_config(self):
         """Load or create configuration"""
@@ -138,7 +195,8 @@ class ScreenTiltController:
         # Update if changed
         if new_angle != self.current_angle:
             self.current_angle = new_angle
-            self.kit.servo[self.servo_channel].angle = self.current_angle
+            if self.kit:
+                self.kit.servo[self.servo_channel].angle = self.current_angle
             print(f"Position: {self.encoder_pos} → Angle: {self.current_angle}°")
     
     def check_encoder(self):
